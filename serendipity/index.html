@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Serendipity — Model Response Matrix</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#explore" id="brand-link">Serendipity</a>
+      <nav class="topnav" aria-label="Primary">
+        <a class="nav-link is-active" href="#explore" id="nav-explore">Explore</a>
+        <a class="nav-link" href="#about" id="nav-about">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <section id="view-explore">
+      <div class="toolbar" id="filter-toolbar" aria-label="Filters and metric controls">
+        <div class="toolbar-row">
+          <div class="control-group">
+            <label class="control-label" for="filter-model">Lab / Model</label>
+            <select id="filter-model" class="tufte-select"></select>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Reasoning</span>
+            <div class="chip-strip" id="filter-reasoning" role="group" aria-label="Reasoning setting filter"></div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" id="token-brush-label">Reasoning tokens</span>
+            <div class="brush-wrap">
+              <div id="token-brush-host"></div>
+              <span class="brush-readout" id="token-brush-readout">—</span>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Metric</span>
+            <div class="segmented" id="metric-toggle" role="group" aria-label="Metric view">
+              <button type="button" class="seg-btn is-active" data-metric="overall">Overall %</button>
+              <button type="button" class="seg-btn" data-metric="reasoning_tokens">Reasoning tokens</button>
+              <button type="button" class="seg-btn" data-metric="total_tokens">Total tokens</button>
+            </div>
+            <button type="button" class="sort-dir-btn is-active" id="scale-toggle-btn" title="Toggle log/linear scale" aria-pressed="true" hidden>Log</button>
+            <button type="button" class="sort-dir-btn" id="sort-dir-btn" title="Toggle sort direction" aria-label="Toggle sort direction">↓</button>
+          </div>
+
+          <div class="toolbar-meta">
+            <span class="match-counter" id="match-counter">Loading…</span>
+            <button type="button" class="reset-btn" id="reset-filters-btn">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="matrix-root"></div>
+
+      <details class="companion-data" id="companion-data">
+        <summary id="companion-summary">Normalized trial data (accessible companion table)</summary>
+        <div class="table-wrap" id="companion-table-wrap"></div>
+      </details>
+    </section>
+
+    <section id="view-about" hidden>
+      <article class="about-article" id="about-content">
+        <h1>About Serendipity</h1>
+        <p class="about-lead">
+          When large language models are asked a maximally under-constrained prompt —
+          <em>“Give me one word.”</em> — what do they converge on, and how does test-time reasoning
+          change that distribution?
+        </p>
+
+        <h2>Experiment Overview</h2>
+        <p>
+          <strong>Stage 1 (Baseline):</strong> Models are sampled at their native default settings
+          across multiple independent slots per condition using the prompt <code>Give me one word.</code>
+          Without explicit constraints, many models collapse onto a small set of attractor words
+          (such as <em>lantern</em>, <em>serendipity</em>, or <em>ephemeral</em>).
+        </p>
+        <p>
+          <strong>Stage 2 (Reasoning Sweep):</strong> Models with configurable test-time reasoning
+          are swept across ordinal effort levels
+          (<code>default</code>, <code>none</code>, <code>minimal</code>, <code>low</code>,
+          <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code>, and
+          <code>enabled</code>) to measure how reasoning budget affects both lexical convergence
+          and instruction compliance.
+        </p>
+
+        <h2>Normalization &amp; Exception Rules (<code>v1</code>)</h2>
+        <ul>
+          <li><strong>Single-word extraction:</strong> Leading/trailing whitespace and surrounding punctuation or quotes are stripped, and text is lowercased. If the remaining response is a single alphabetic/hyphenated token, it is recorded as a normalized <strong>Word</strong>.</li>
+          <li><strong>Exceptions:</strong> Responses that fail single-word criteria are categorized into deterministic <strong>Exception</strong> buckets: <code>empty</code> (blank response), <code>multi_word</code> (two or more words), <code>non_word</code> (symbols, numbers, or punctuation only), or <code>error</code> (API/provider error trial).</li>
+          <li><strong>Column promotion:</strong> On both export and interactive filtering, words appearing at least <code>2</code> times are promoted to individual columns (up to <code>15</code> columns, sorted by frequency), with remaining singleton/tail words grouped into <code>other</code>.</li>
+        </ul>
+
+        <h2>Methodology Notes</h2>
+        <p>
+          Each <strong>Condition</strong> represents a content-addressed specification
+          (model identifier, prompt, and reasoning/provider configuration). Trials are executed
+          independently per slot without shared conversation history. Token counts are captured from
+          the OpenRouter response usage payload; <code>total_tokens</code> is computed as
+          <code>prompt_tokens + max(completion_tokens, reasoning_tokens)</code> and omitted
+          (<code>—</code>) when <code>prompt_tokens</code> is unavailable.
+        </p>
+
+        <h2>Snapshot Provenance</h2>
+        <div class="provenance-grid" id="about-provenance">
+          <p class="muted">Loading snapshot metadata…</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="tufte-tooltip" id="tufte-tooltip" role="status" aria-live="polite"></div>
+
+  <script src="./vendor/d3.v7.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
