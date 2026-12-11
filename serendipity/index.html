@@ -12,57 +12,113 @@
       <a class="brand" href="#explore" id="brand-link">Serendipity</a>
       <nav class="topnav" aria-label="Primary">
         <a class="nav-link is-active" href="#explore" id="nav-explore">Explore</a>
+        <a class="nav-link" href="#analysis" id="nav-analysis">Analysis</a>
+        <a class="nav-link" href="#parallel" id="nav-parallel">Parallel</a>
         <a class="nav-link" href="#about" id="nav-about">About</a>
       </nav>
     </div>
   </header>
 
   <main class="page">
-    <section id="view-explore">
-      <div class="toolbar" id="filter-toolbar" aria-label="Filters and metric controls">
-        <div class="toolbar-row">
-          <div class="control-group">
-            <label class="control-label" for="filter-model">Lab / Model</label>
-            <select id="filter-model" class="tufte-select"></select>
-          </div>
+    <section class="explore-intro" id="explore-intro" aria-label="Key finding"></section>
 
-          <div class="control-group">
-            <span class="control-label">Reasoning</span>
-            <div class="chip-strip" id="filter-reasoning" role="group" aria-label="Reasoning setting filter"></div>
-          </div>
+    <div class="toolbar" id="filter-toolbar" aria-label="Filters and metric controls">
+      <div class="toolbar-primary-row" id="toolbar-primary-row">
+        <div class="preset-group" id="reasoning-preset-group" hidden>
+          <div class="segmented preset-segmented" id="reasoning-presets" role="group" aria-label="Reasoning view preset"></div>
+        </div>
 
-          <div class="control-group">
-            <span class="control-label" id="token-brush-label">Reasoning tokens</span>
-            <div class="brush-wrap">
-              <div id="token-brush-host"></div>
-              <span class="brush-readout" id="token-brush-readout">—</span>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <span class="control-label">Metric</span>
-            <div class="segmented" id="metric-toggle" role="group" aria-label="Metric view">
-              <button type="button" class="seg-btn is-active" data-metric="overall">Overall %</button>
-              <button type="button" class="seg-btn" data-metric="reasoning_tokens">Reasoning tokens</button>
-              <button type="button" class="seg-btn" data-metric="total_tokens">Total tokens</button>
-            </div>
-            <button type="button" class="sort-dir-btn is-active" id="scale-toggle-btn" title="Toggle log/linear scale" aria-pressed="true" hidden>Log</button>
-            <button type="button" class="sort-dir-btn" id="sort-dir-btn" title="Toggle sort direction" aria-label="Toggle sort direction">↓</button>
-          </div>
-
-          <div class="toolbar-meta">
-            <span class="match-counter" id="match-counter">Loading…</span>
-            <button type="button" class="reset-btn" id="reset-filters-btn">Reset</button>
-          </div>
+        <div class="toolbar-meta">
+          <button type="button" class="filters-toggle-btn" id="filters-toggle-btn" aria-expanded="false" aria-controls="secondary-controls-row">
+            <span id="filters-toggle-label">Filters &amp; metrics</span>
+            <span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <span class="match-counter" id="match-counter">Loading…</span>
+          <button type="button" class="reset-btn" id="reset-filters-btn">Reset</button>
         </div>
       </div>
 
+      <div class="toolbar-row toolbar-secondary-row" id="secondary-controls-row" hidden>
+        <div class="control-group popover-anchor" id="model-filter-group">
+          <span class="control-label" id="filter-model-label">Models</span>
+          <button type="button" class="popover-trigger" id="filter-model-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">
+            <span id="filter-model-summary">All</span>
+            <span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="model-popover" id="model-popover" role="dialog" aria-label="Filter models by lineage" hidden>
+            <div class="popover-search-row">
+              <input type="search" class="popover-search" id="model-search-input" placeholder="Search model, lineage, provider…" aria-label="Search models" />
+            </div>
+            <div class="popover-presets" id="model-presets" role="group" aria-label="Quick-select presets"></div>
+            <div class="popover-tree" id="model-tree"></div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Requested reasoning</span>
+          <button type="button" class="info-icon-btn" id="reasoning-info-btn" aria-label="About requested reasoning">ⓘ</button>
+          <div class="chip-strip" id="filter-reasoning" role="group" aria-label="Requested reasoning setting filter"></div>
+        </div>
+
+        <div class="control-group">
+          <button type="button" class="ranges-toggle-btn" id="ranges-toggle-btn" aria-expanded="false" aria-controls="ranges-panel">
+            <span>Ranges</span>
+            <span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="ranges-badges" id="ranges-active-badges"></div>
+        </div>
+
+        <div class="control-group" id="explore-controls">
+          <span class="control-label">Metric</span>
+          <div class="segmented" id="metric-toggle" role="group" aria-label="Metric view">
+            <button type="button" class="seg-btn is-active" data-metric="overall">Overall %</button>
+            <button type="button" class="seg-btn" data-metric="prompt_tokens">Input tokens</button>
+            <button type="button" class="seg-btn" data-metric="reasoning_tokens">Reasoning tokens</button>
+            <button type="button" class="seg-btn" data-metric="total_tokens">Total tokens</button>
+            <button type="button" class="seg-btn" data-metric="cost_usd">Cost</button>
+          </div>
+          <button type="button" class="sort-dir-btn is-active" id="scale-toggle-btn" title="Toggle log/linear scale" aria-pressed="true" hidden>Log</button>
+          <button type="button" class="sort-dir-btn" id="sort-dir-btn" title="Toggle sort direction" aria-label="Toggle sort direction">↓</button>
+        </div>
+
+        <div class="control-group" id="analysis-controls" hidden>
+          <label class="control-label" for="analysis-x-axis">X axis</label>
+          <select id="analysis-x-axis" class="tufte-select">
+            <option value="reasoning_tokens">Reasoning tokens</option>
+            <option value="total_tokens">Total tokens</option>
+            <option value="cost_usd">Cost (USD)</option>
+          </select>
+
+          <label class="control-label" for="analysis-y-axis">Y axis</label>
+          <select id="analysis-y-axis" class="tufte-select"></select>
+
+          <button type="button" class="sort-dir-btn is-active" id="analysis-scale-btn" title="Toggle log/linear X scale" aria-pressed="true">Log</button>
+          <button type="button" class="sort-dir-btn is-active" id="analysis-traj-btn" title="Toggle within-model trajectories" aria-pressed="true">Trajectories</button>
+          <button type="button" class="sort-dir-btn is-active" id="analysis-trend-btn" title="Toggle pooled Wilson 95% CI trend" aria-pressed="true">Pooled trend</button>
+        </div>
+      </div>
+
+      <div class="ranges-panel" id="ranges-panel" hidden>
+        <div class="ranges-grid" id="ranges-grid"></div>
+      </div>
+    </div>
+
+    <section id="view-explore">
+      <div class="prompt-switcher" id="prompt-switcher" role="group" aria-label="Prompt studies" hidden></div>
       <div id="matrix-root"></div>
 
       <details class="companion-data" id="companion-data">
         <summary id="companion-summary">Normalized trial data (accessible companion table)</summary>
         <div class="table-wrap" id="companion-table-wrap"></div>
       </details>
+    </section>
+
+    <section id="view-analysis" hidden>
+      <div id="analysis-root"></div>
+    </section>
+
+    <section id="view-parallel" hidden>
+      <div id="parallel-root"></div>
     </section>
 
     <section id="view-about" hidden>
@@ -114,6 +170,16 @@
       </article>
     </section>
   </main>
+
+  <div class="mobile-sheet-backdrop" id="mobile-sheet-backdrop" hidden>
+    <div class="mobile-sheet" id="mobile-sheet" role="dialog" aria-modal="true" aria-label="Detail view">
+      <div class="mobile-sheet-header">
+        <div class="mobile-sheet-drag-handle" aria-hidden="true"></div>
+        <button type="button" class="mobile-sheet-close" id="mobile-sheet-close" aria-label="Close detail sheet">×</button>
+      </div>
+      <div class="mobile-sheet-body" id="mobile-sheet-body"></div>
+    </div>
+  </div>
 
   <div class="tufte-tooltip" id="tufte-tooltip" role="status" aria-live="polite"></div>
 
