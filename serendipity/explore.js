@@ -472,11 +472,16 @@ function renderCellSidenoteContent(
   if (!panel) return;
   const sharePct = Math.round(cell.share * 100);
   const condJson = JSON.stringify(row.condition || {}, null, 2);
+  const harnessName = row._harness || row.harness || row.condition?.harness?.name || null;
+  const harnessVersion = row._harnessVersion || row.harness_version || row.condition?.harness?.version || null;
+  const harnessMeta = harnessName
+    ? ` · ${escapeHtml(harnessName)}${harnessVersion ? `@${escapeHtml(harnessVersion)}` : ""}`
+    : "";
 
   panel.innerHTML = `
     ${showBackToHighlights ? `<button type="button" class="sidenote-back-btn" id="sidenote-back-highlights">← Back to highlights</button>` : ""}
     <h3>${escapeHtml(row.display_name)} → ${escapeHtml(col.label)}</h3>
-    <p class="sidenote-meta">${escapeHtml(row._lineageDisplay || formatRowLineage(row))} · ${cell.count} of ${row.trial_count} slots (${sharePct}%)</p>
+    <p class="sidenote-meta">${escapeHtml(row._lineageDisplay || formatRowLineage(row))}${harnessMeta} · ${cell.count} of ${row.trial_count} slots (${sharePct}%)</p>
     <details class="condition-details">
       <summary>Condition spec (<code>${escapeHtml(row.model)}</code>)</summary>
       <pre class="condition-spec">${escapeHtml(condJson)}</pre>
@@ -529,11 +534,16 @@ export function renderConditionSidenote(panel, row, options = {}) {
   if (!panel || !row) return;
   const pct = Math.round(row.one_word_rate * 100);
   const condJson = JSON.stringify(row.condition || {}, null, 2);
+  const harnessName = row._harness || row.harness || row.condition?.harness?.name || null;
+  const harnessVersion = row._harnessVersion || row.harness_version || row.condition?.harness?.version || null;
+  const harnessMeta = harnessName
+    ? ` · ${escapeHtml(harnessName)}${harnessVersion ? `@${escapeHtml(harnessVersion)}` : ""}`
+    : "";
   const onUpdate = options.onUpdate || null;
   panel.innerHTML = `
     ${options.showBackToHighlights ? `<button type="button" class="sidenote-back-btn" id="sidenote-back-highlights">← Back to highlights</button>` : ""}
     <h3>${escapeHtml(row.display_name)}</h3>
-    <p class="sidenote-meta">${escapeHtml(row._lineageDisplay || formatRowLineage(row))} · ${escapeHtml(row.model)} · 1-Word: ${row.one_word_count}/${row.trial_count} (${pct}%)</p>
+    <p class="sidenote-meta">${escapeHtml(row._lineageDisplay || formatRowLineage(row))} · ${escapeHtml(row.model)}${harnessMeta} · 1-Word: ${row.one_word_count}/${row.trial_count} (${pct}%)</p>
     <div class="sidenote-actions">
       ${options.showViewInExplore ? `<button type="button" class="reset-btn" id="sidenote-view-explore-btn">View in Explore →</button>` : ""}
       ${!options.showViewInExplore ? `<button type="button" class="sidenote-action-btn" id="sidenote-only-model">Only this model</button><button type="button" class="sidenote-action-btn" id="sidenote-exclude-model">Exclude this model</button>` : ""}

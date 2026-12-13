@@ -203,7 +203,8 @@ html, body {
   max-width: 100%;
 }
 
-.preset-group[hidden] {
+.preset-group[hidden],
+.harness-filter-group[hidden] {
   display: none;
 }
 

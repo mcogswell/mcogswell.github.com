@@ -125,6 +125,42 @@ export function formatRowLineage(row) {
   return PROVIDER_LINEAGE_MAP[prefix.toLowerCase()] || titleCaseProvider(prefix) || "Other";
 }
 
+export const RAW_HARNESS_KEY = "__raw__";
+
+export function getRowHarnessKey(row) {
+  const h = row?._harness ?? row?.harness ?? row?.condition?.harness?.name ?? null;
+  return h ? String(h) : RAW_HARNESS_KEY;
+}
+
+export function getPresentHarnesses(snapshot) {
+  let hasRaw = false;
+  const names = new Set();
+  for (const row of snapshot?.rows || []) {
+    const h = row?._harness ?? row?.harness ?? row?.condition?.harness?.name ?? null;
+    if (h) {
+      names.add(String(h));
+    } else {
+      hasRaw = true;
+    }
+  }
+  const harnessNames = Array.from(names).sort((a, b) => a.localeCompare(b));
+  const allKeys = [...(hasRaw ? [RAW_HARNESS_KEY] : []), ...harnessNames];
+  return { hasRaw, harnessNames, allKeys };
+}
+
+export function getDefaultHarnessSet(snapshot) {
+  const { hasRaw, harnessNames } = getPresentHarnesses(snapshot);
+  if (hasRaw) return new Set([RAW_HARNESS_KEY]);
+  if (harnessNames.length > 0) return new Set(harnessNames);
+  return new Set([RAW_HARNESS_KEY]);
+}
+
+export function getHarnessFilteredSnapshot(snapshot) {
+  if (!snapshot) return snapshot;
+  const rows = (snapshot.rows || []).filter((r) => state.harnessSet.has(getRowHarnessKey(r)));
+  return { ...snapshot, rows };
+}
+
 export function getDefaultReasoningSet(snapshot) {
   const present = new Set((snapshot?.rows || []).map((r) => r._reasoning || deriveReasoningSetting(r)));
   if (present.has("default")) return new Set(["default"]);
@@ -264,6 +300,9 @@ export const state = {
   modelPopoverOpen: false,
   presentReasoning: new Set(),
   reasoningSet: new Set(REASONING_ORDER),
+  hasRawRows: false,
+  presentHarnesses: [],
+  harnessSet: new Set([RAW_HARNESS_KEY]),
   filtersOpen: false,
   lastChipIdx: null,
   lastChipTarget: true,
@@ -584,7 +623,21 @@ export function formatConditionSummary(row) {
   const cond = row.condition || {};
   for (const [k, v] of Object.entries(cond)) {
     if (k === "model" || v == null) continue;
+    if (k === "harness" && typeof v === "object") {
+      const hName = v.name || row._harness || row.harness;
+      const hVer = v.version || row._harnessVersion || row.harness_version;
+      if (hName) lines.push(`harness: ${hName}`);
+      if (hVer) lines.push(`harness_version: ${hVer}`);
+      if (v.config != null) lines.push(`harness_config: ${JSON.stringify(v.config)}`);
+      continue;
+    }
     lines.push(`${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+  }
+  if (!cond.harness && (row._harness || row.harness)) {
+    lines.push(`harness: ${row._harness || row.harness}`);
+    if (row._harnessVersion || row.harness_version) {
+      lines.push(`harness_version: ${row._harnessVersion || row.harness_version}`);
+    }
   }
   return lines.join("\n");
 }
@@ -728,8 +781,16 @@ function syncPromptScope(snapshot = state.snapshot, { preserveModelSubset = true
     state.selectedModels = new Set(allModels);
   }
 
-  state.snapshotSummary = computeSnapshotSummary(activeSnap);
-  state.presentReasoning = new Set(state.snapshotSummary.presentReasoning);
+  const { hasRaw, harnessNames } = getPresentHarnesses(activeSnap);
+  state.hasRawRows = hasRaw;
+  state.presentHarnesses = harnessNames;
+  state.harnessSet = getDefaultHarnessSet(activeSnap);
+
+  const harnessSnap = getHarnessFilteredSnapshot(activeSnap);
+  state.snapshotSummary = computeSnapshotSummary(harnessSnap);
+  state.presentReasoning = new Set(
+    (activeSnap?.rows || []).map((r) => r._reasoning || deriveReasoningSetting(r))
+  );
   state.reasoningSet = getDefaultReasoningSet(activeSnap);
   return activeSnap;
 }
@@ -745,6 +806,11 @@ export function prepareSnapshot(snapshot) {
     }
     trials.sort((a, b) => a.slot_index - b.slot_index);
     row._allTrials = trials;
+    row._baseDisplayName = row.display_name;
+    row._harness = row.harness || (row.condition?.harness?.name ? String(row.condition.harness.name) : null);
+    row._harnessVersion =
+      row.harness_version || (row.condition?.harness?.version ? String(row.condition.harness.version) : null);
+    row._harnessKey = row._harness || RAW_HARNESS_KEY;
     row._lab = row.model.includes("/") ? row.model.split("/")[0] : "other";
     row._labDisplay = formatProviderLab(row.model);
     row._shortModel = row.model.includes("/") ? row.model.split("/", 2)[1] : row.model;
@@ -777,7 +843,8 @@ export function setSelectedPromptKey(promptKey, onPromptChange) {
     closeMobileSheet({ clearSelection: false });
     updateModelTriggerSummary();
     renderModelPopover(onPromptChange);
-    buildReasoningPresets(activeSnap, onPromptChange);
+    buildHarnessChips(activeSnap, onPromptChange);
+    buildReasoningPresets(getHarnessFilteredSnapshot(activeSnap), onPromptChange);
     buildReasoningChips(activeSnap, onPromptChange);
     buildRangesPanel(activeSnap, onPromptChange);
     updateFiltersToggleBadge();
@@ -861,6 +928,7 @@ export function computeFilteredView() {
   for (const row of getActivePromptRows(snapshot)) {
     if (!state.selectedModels.has(row.model)) continue;
     if (!state.reasoningSet.has(row._reasoning)) continue;
+    if (!state.harnessSet.has(getRowHarnessKey(row))) continue;
 
     const trials = row._allTrials.filter((t) => {
       for (const def of RANGE_DEFS) {
@@ -956,11 +1024,29 @@ export function computeFilteredView() {
     });
   }
 
+  const harnessVersionsByPair = new Map();
+  for (const { row } of matchedRows) {
+    if (!row._harness || !row._harnessVersion) continue;
+    const pairKey = `${row.model}\0${row._harness}`;
+    if (!harnessVersionsByPair.has(pairKey)) harnessVersionsByPair.set(pairKey, new Set());
+    harnessVersionsByPair.get(pairKey).add(row._harnessVersion);
+  }
+
   const rows = matchedRows.map(({ row, trials }) => {
     const oneWordCount = trials.filter((t) => Boolean(t.word)).length;
     const oneWordRate = oneWordCount / trials.length;
     const topWordCount = topWord ? trials.filter((t) => t.word === topWord).length : 0;
     const topWordShare = topWordCount / trials.length;
+
+    const baseDisplayName = row._baseDisplayName || row.display_name;
+    let displayName = baseDisplayName;
+    if (row._harness) {
+      const pairKey = `${row.model}\0${row._harness}`;
+      const versions = harnessVersionsByPair.get(pairKey);
+      const showVersion = Boolean(row._harnessVersion && versions && versions.size >= 2);
+      const suffix = showVersion ? `${row._harness}@${row._harnessVersion}` : row._harness;
+      displayName = `${baseDisplayName} · ${suffix}`;
+    }
 
     const cells = {};
     for (const t of trials) {
@@ -979,6 +1065,7 @@ export function computeFilteredView() {
 
     return {
       ...row,
+      display_name: displayName,
       trial_count: trials.length,
       one_word_count: oneWordCount,
       one_word_rate: oneWordRate,
@@ -1389,6 +1476,53 @@ export function buildReasoningPresets(snapshot, onFilterChange) {
   updateReasoningPresetsUI();
 }
 
+export function updateHarnessChipClasses() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll("#filter-harness .chip-btn").forEach((btn) => {
+    const active = state.harnessSet.has(btn.dataset.key);
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
+export function buildHarnessChips(snapshot, onFilterChange) {
+  if (typeof document === "undefined") return;
+  const group = document.getElementById("harness-filter-group");
+  const host = document.getElementById("filter-harness");
+  if (!group || !host) return;
+
+  const { harnessNames, allKeys } = getPresentHarnesses(snapshot);
+  const showStrip = harnessNames.length > 0;
+  group.hidden = !showStrip;
+  host.innerHTML = "";
+  if (!showStrip) return;
+
+  for (const key of allKeys) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-btn";
+    const active = state.harnessSet.has(key);
+    if (active) btn.classList.add("is-active");
+    btn.setAttribute("aria-pressed", String(active));
+    btn.textContent = key === RAW_HARNESS_KEY ? "Raw" : key;
+    btn.dataset.key = key;
+    btn.addEventListener("click", () => {
+      if (state.harnessSet.has(key)) {
+        state.harnessSet.delete(key);
+      } else {
+        state.harnessSet.add(key);
+      }
+      updateHarnessChipClasses();
+      const activeSnap = getActivePromptSnapshot(state.snapshot);
+      const harnessSnap = getHarnessFilteredSnapshot(activeSnap);
+      state.snapshotSummary = computeSnapshotSummary(harnessSnap);
+      buildReasoningPresets(harnessSnap, onFilterChange);
+      if (onFilterChange) onFilterChange();
+    });
+    host.appendChild(btn);
+  }
+}
+
 export function updateChipClasses() {
   if (typeof document === "undefined") return;
   document.querySelectorAll("#filter-reasoning .chip-btn").forEach((btn) => {
@@ -1688,20 +1822,25 @@ export function setAllTrialsView(onChange) {
 }
 
 export function resetFilters(onReset) {
+  const activeSnap = getActivePromptSnapshot(state.snapshot);
   state.selectedModels = new Set(state.allModels);
   state.modelSearch = "";
   const searchInput = typeof document !== "undefined" ? document.getElementById("model-search-input") : null;
   if (searchInput) searchInput.value = "";
-  state.reasoningSet = getDefaultReasoningSet(getActivePromptSnapshot(state.snapshot));
+  state.reasoningSet = getDefaultReasoningSet(activeSnap);
+  state.harnessSet = getDefaultHarnessSet(activeSnap);
+  const harnessSnap = getHarnessFilteredSnapshot(activeSnap);
+  state.snapshotSummary = computeSnapshotSummary(harnessSnap);
   state.lastChipIdx = null;
   for (const def of RANGE_DEFS) {
     state.ranges[def.field] = null;
   }
   updateModelTriggerSummary();
   renderModelPopover(onReset);
+  updateHarnessChipClasses();
   updateChipClasses();
-  updateReasoningPresetsUI();
-  buildRangesPanel(getActivePromptSnapshot(state.snapshot), onReset);
+  buildReasoningPresets(harnessSnap, onReset);
+  buildRangesPanel(activeSnap, onReset);
   updateFiltersToggleBadge();
   if (onReset) onReset();
 }

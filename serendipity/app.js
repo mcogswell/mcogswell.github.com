@@ -10,6 +10,7 @@ import {
 import { renderParallelView } from "./parallel.js";
 import {
   REASONING_ORDER,
+  buildHarnessChips,
   buildRangesPanel,
   buildReasoningChips,
   buildReasoningPresets,
@@ -22,6 +23,7 @@ import {
   formatUserPrompt,
   getActivePromptGroup,
   getActivePromptSnapshot,
+  getHarnessFilteredSnapshot,
   hideTooltip,
   isDarkMode,
   isMobileSheetOpen,
@@ -121,7 +123,6 @@ function renderAboutProvenance(snapshot) {
     ["Exported", exportedDate],
     ["Batches", (meta.batch_names || []).join(", ") || (meta.batch_ids || []).join(", ") || "—"],
     ["Batch IDs", (meta.batch_ids || []).join(", ") || "—"],
-    ["Tags", (meta.tags || []).join(", ") || meta.tag || "—"],
     ["Stages", (meta.stages || []).join(", ") || (meta.stage != null ? String(meta.stage) : "—")],
     ["Prompt", promptsSummary],
     ["Normalization", meta.normalization_version || "v1"],
@@ -351,7 +352,8 @@ async function init() {
   renderExploreIntro(state.snapshot, () => setAllTrialsView(renderAll));
   updateModelTriggerSummary();
   renderModelPopover(renderAll);
-  buildReasoningPresets(activeSnap, renderAll);
+  buildHarnessChips(activeSnap, renderAll);
+  buildReasoningPresets(getHarnessFilteredSnapshot(activeSnap), renderAll);
   buildReasoningChips(activeSnap, renderAll);
   buildRangesPanel(activeSnap, renderAll);
   updateFiltersToggleBadge();
